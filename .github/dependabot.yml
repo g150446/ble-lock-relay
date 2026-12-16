@@ -1,0 +1,15 @@
+# Weekly update PRs. Nothing merges on its own: each PR is reviewed, and gradle/verification-metadata.xml must be
+# regenerated for a new dependency (see CLAUDE.md). The SESAME SDK is pinned on purpose and is ignored here.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "com.github.CANDY-HOUSE:SesameSDK_Android_with_DemoApp"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

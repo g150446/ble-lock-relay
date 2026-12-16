@@ -105,4 +105,4 @@ productType(1) / secretKey(16) / sesame2PublicKey(4) / keyIndex(2) / deviceUUID(
 - フェーズ1（BLE操作の検証）: Jelly Starで取り込み、接続、施錠・解錠まで確認（2026-12-16）。一晩の消灯テストと公式アプリとの併用は未実施。手順と未検証の一覧は `docs/phase1-device-test.md`。
 - フェーズ2（命令の受付とペアリング）: Jelly Star と Mac の開発用クライアントで、ペアリング、状態取得、遠隔施錠、不正な要求の拒否、失効まで確認（2026-12-16）。Tailscale の切断・再接続、消灯中の待ち受けは未確認。詳細は `docs/phase2-device-test.md`。
 - フェーズ3（操作用アプリ）: razr 50s に入れ、利用者が操作して動作を確認（2026-12-16）。手順と未検証は `docs/phase3-device-test.md`。
-- 次はフェーズ4（公開準備）: READMEの更新、Dependabot、リリース署名など。
+- フェーズ4（公開準備）: README（日英）、SECURITY.md、Dependabot（SESAME SDKは対象外）、CI（`.github/workflows/build.yml`、アクションはSHA固定、権限は読み取りのみ）、リリース署名の設定（`keystore.properties`、`docs/release.md`）。GitHubでシークレットスキャン、プッシュ保護、Dependabotアラートとセキュリティ更新、非公開の脆弱性報告を有効化（2026-12-16）。署名鍵はまだ作っていない（ユーザーが作る）。

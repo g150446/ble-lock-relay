@@ -29,3 +29,4 @@ rootProject.name = "ble-lock-relay"
 include(":protocol")
 include(":relay")
 include(":devclient")
+include(":controller")

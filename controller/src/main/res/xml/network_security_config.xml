@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The relay speaks plain HTTP on its Tailscale address: the tailnet encrypts, and every message is signed and
+    checked by the app itself. Android's per-host rules cannot name an address range, so cleartext is allowed
+    here and the app refuses any host outside 100.64.0.0/10 before connecting (RelayClient).
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

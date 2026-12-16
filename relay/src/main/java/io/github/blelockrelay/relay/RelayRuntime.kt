@@ -1,14 +1,27 @@
 package io.github.blelockrelay.relay
 
 import android.content.Context
+import android.os.SystemClock
+import io.github.blelockrelay.protocol.ControllerRecord
+import io.github.blelockrelay.protocol.Crypto
+import io.github.blelockrelay.protocol.EndpointEvent
+import io.github.blelockrelay.protocol.PairingInfo
+import io.github.blelockrelay.protocol.RelayEndpoint
 import io.github.blelockrelay.relay.core.EventKind
 import io.github.blelockrelay.relay.core.KeyLevel
 import io.github.blelockrelay.relay.core.SesameKey
 import io.github.blelockrelay.relay.lock.LockClient
 import io.github.blelockrelay.relay.lock.SesameLockClient
+import io.github.blelockrelay.relay.net.CommandTransport
+import io.github.blelockrelay.relay.net.LockPortAdapter
+import io.github.blelockrelay.relay.net.RelayHttpServer
+import io.github.blelockrelay.relay.net.TailscaleAddressMonitor
+import io.github.blelockrelay.relay.net.TransportState
+import io.github.blelockrelay.relay.storage.ControllerRegistry
 import io.github.blelockrelay.relay.storage.EventLogStore
 import io.github.blelockrelay.relay.storage.KeyVault
 import io.github.blelockrelay.relay.storage.KeyVaultException
+import io.github.blelockrelay.relay.storage.RelayIdentity
 import io.github.blelockrelay.relay.storage.RelaySettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +36,19 @@ class RelayRuntime(context: Context) {
     val settings = RelaySettings(context)
     private val vault = KeyVault(context)
     val lockClient: LockClient = SesameLockClient(context, events, unlockAllowed = { settings.unlockEnabled.value })
+    val controllers = ControllerRegistry(context)
+    private val identity = RelayIdentity()
+    val endpoint = RelayEndpoint(
+        signer = identity,
+        controllers = controllers,
+        lock = LockPortAdapter(lockClient, unlockAllowed = { settings.unlockEnabled.value }),
+        monotonicMillis = SystemClock::elapsedRealtime,
+        onEvent = { event, detail -> events.record(eventKind(event), detail) },
+    )
+    val transport: CommandTransport = RelayHttpServer(endpoint, TailscaleAddressMonitor(context), events)
+
+    /** Short form of this relay's id, for the screen. Public information. */
+    val relayShortId: String get() = Crypto.shortId(endpoint.relayId)
 
     private val _keyInfo = MutableStateFlow<KeyInfo?>(null)
     val keyInfo: StateFlow<KeyInfo?> = _keyInfo.asStateFlow()
@@ -69,13 +95,40 @@ class RelayRuntime(context: Context) {
         } finally {
             key.wipe()
         }
+        transport.start()
         _relayRunning.value = true
         return true
     }
 
     fun stopRelay() {
+        transport.stop()
         lockClient.stop()
         _relayRunning.value = false
+    }
+
+    /**
+     * Opens a five-minute pairing window and returns what the QR shows, or null if the relay is not listening
+     * on Tailscale. Holds the one-time secret: show it, never record it.
+     */
+    fun startPairing(): PairingInfo? {
+        val listening = transport.state.value as? TransportState.Listening ?: return null
+        if (controllers.unreadable) return null
+        val info = endpoint.startPairing(listening.host, listening.port)
+        events.record(EventKind.PAIRING_STARTED, "")
+        return info
+    }
+
+    fun cancelPairing() = endpoint.cancelPairing()
+
+    fun revokeController(record: ControllerRecord) {
+        if (controllers.revoke(record.id)) events.record(EventKind.CONTROLLER_REVOKED, Crypto.shortId(record.id))
+    }
+
+    private fun eventKind(event: EndpointEvent): EventKind = when (event) {
+        EndpointEvent.PAIRED -> EventKind.PAIRED
+        EndpointEvent.PAIRING_REJECTED -> EventKind.PAIRING_REJECTED
+        EndpointEvent.REQUEST_REJECTED -> EventKind.REQUEST_REJECTED
+        EndpointEvent.COMMAND_RECEIVED -> EventKind.REMOTE_COMMAND
     }
 
     private fun readKey(): SesameKey? = try {

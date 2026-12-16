@@ -11,13 +11,24 @@
 
 | モジュール | 役割 | 状態 |
 |---|---|---|
-| `:relay` | 家に置くAndroidアプリ。鍵の保管、BLE操作、命令の受付 | フェーズ1（BLE検証）実装済み |
+| `:relay` | 家に置くAndroidアプリ。鍵の保管、BLE操作、命令の受付 | フェーズ2（命令の受付）実装済み |
+| `:protocol` | 命令・署名・検証の共通処理。Android非依存の純粋Kotlin | フェーズ2 実装済み |
+| `:devclient` | Mac用の開発用CLI。状態取得と施錠だけ（解錠できない） | フェーズ2 |
 | `:controller` | 持ち歩くスマホ用アプリ | フェーズ3 |
-| `:protocol` | 命令・署名・検証の共通処理。Android非依存の純粋Kotlin | フェーズ2 |
 
 - Kotlin、Jetpack Compose、Gradle Kotlin DSL、version catalog（`gradle/libs.versions.toml`）。
-- BLE操作は `LockClient`（`relay/.../lock/LockClient.kt`）、通信は `CommandTransport`（フェーズ2）というinterfaceで分ける。通信は当面Tailscale版だけ。後でMQTTなどに替えられるようにする。
+- BLE操作は `LockClient`（`relay/.../lock/LockClient.kt`）、通信は `CommandTransport`（`relay/.../net/`）というinterfaceで分ける。通信は当面Tailscale版だけ。後でMQTTなどに替えられるようにする。
 - 認証は `:protocol` で完結させ、Tailscaleの安全性に依存しない。
+
+## 命令の受付（フェーズ2）
+
+- relayはTailscaleのVPNネットワークのアドレス（かつ 100.64.0.0/10）だけで待ち受ける（`TailscaleAddressMonitor`）。ポート48620、Ktor CIO。`POST /v1/pair` `/v1/challenge` `/v1/command` のみ。`Origin` 付きは拒否、本文4 KiBまで。
+- 判定はすべて `:protocol` の `RelayEndpoint` / `CommandVerifier`。順序: 版 → relayId → controller（登録済み・未失効）→ チャレンジ（30秒・使い捨て・発行先一致。失敗しても消費）→ 鍵の種類 → 署名。
+- 署名はECDSA P-256。対象は長さ付きフィールド列（`canonical`）で、目的ごとのタグで区別する。応答もrelayの鍵（Android Keystore、書き出し不可）で署名し、要求のチャレンジを含める。
+- controllerは鍵を2つ持てる。状態・施錠用と解錠用。解錠は解錠用の鍵の署名があり、かつ relay で解錠が有効なときだけ（`LockClient` も送信直前に再確認）。
+- ペアリング: relayの画面で開く5分・1回限りの窓。QRは `blr://pair?v=1&host&port&pk&s&exp`。controllerは秘密でHMACを付け、各鍵の所有を署名で示す。3回失敗で窓を閉じる。controllerは最大8台。失効は取り消せない。
+- 記録に入れるのは列挙名と短いID（先頭6文字）だけ。IPアドレス、鍵、ペアリングの秘密は入れない。ペアリングのQRは `FLAG_SECURE` の画面にだけ出す。
+- SLF4Jはno-op（`slf4j-nop`）で、Ktorはlogcatに書かない。
 - repoは public（github.com/g150446/ble-lock-relay、2026-12-16にユーザーの指示で公開）。**push、リリースはユーザーの指示があるまで行わない。** 秘密情報を含むファイルは絶対にcommitしない（`.gitignore` 参照）。
 - 不明点は推測で埋めず、SDKのソースを読んで確かめる。実機でしか分からないことは「未検証」と書く。
 
@@ -74,15 +85,16 @@ productType(1) / secretKey(16) / sesame2PublicKey(4) / keyIndex(2) / deviceUUID(
 ## ビルド
 
 ```
-./gradlew :relay:lint :relay:testDebugUnitTest :relay:assembleDebug
+./gradlew :relay:lint :relay:testDebugUnitTest :relay:assembleDebug :protocol:test :devclient:installDist
 ```
 
 - AGP 9.5.3 / Gradle 9.9.4（配布物のSHA-256を固定）/ Kotlin 2.5.0。compileSdk 37.2（最新AndroidXが要求）、targetSdk 36、minSdk 31。
-- 依存を足したら `./gradlew --no-configuration-cache --write-verification-metadata sha256 help :relay:assembleDebug :relay:assembleRelease :relay:testDebugUnitTest :relay:lint` で検証データを更新し、差分を確かめる。
-- debugビルドだけに、adbから状態取得と施錠をするBroadcastReceiver（`DUMP` 権限で保護、解錠なし）がある。手順は `docs/phase1-device-test.md`。
-- フェーズ1はネットワークを使わないので `INTERNET` 権限を持たない。
+- 依存を足したら `./gradlew --no-configuration-cache --write-verification-metadata sha256 help :relay:assembleDebug :relay:assembleRelease :relay:testDebugUnitTest :relay:lint :protocol:test :devclient:build` で検証データを更新し、差分を確かめる。
+- debugビルドだけに、adbから状態取得・施錠・ペアリング開始をするBroadcastReceiver（`DUMP` 権限で保護、解錠なし）がある。手順は `docs/phase1-device-test.md` と `docs/phase2-device-test.md`。
+- フェーズ2から `INTERNET` と `ACCESS_NETWORK_STATE` を持つ（待ち受けとTailscaleのアドレス取得のため）。
 
 ## 進捗
 
 - フェーズ1（BLE操作の検証）: Jelly Starで取り込み、接続、施錠・解錠まで確認（2026-12-16）。一晩の消灯テストと公式アプリとの併用は未実施。手順と未検証の一覧は `docs/phase1-device-test.md`。
-- フェーズ2以降（命令の受付とペアリング、controller、公開準備）は、実機テストの結果を見てから着手する。
+- フェーズ2（命令の受付とペアリング）: Jelly Star と Mac の開発用クライアントで、ペアリング、状態取得、遠隔施錠、不正な要求の拒否、失効まで確認（2026-12-16）。Tailscale の切断・再接続、消灯中の待ち受けは未確認。詳細は `docs/phase2-device-test.md`。
+- フェーズ3（controller）以降は、フェーズ2の実機テストの結果を見てから着手する。

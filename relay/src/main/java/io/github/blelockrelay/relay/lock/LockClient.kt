@@ -26,4 +26,4 @@ interface LockClient {
 }
 
 /** Where a command came from, for the event log. */
-enum class CommandSource { SCREEN, ADB_DEBUG }
+enum class CommandSource { SCREEN, ADB_DEBUG, REMOTE }

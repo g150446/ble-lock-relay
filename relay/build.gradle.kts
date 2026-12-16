@@ -16,8 +16,8 @@ android {
         // (see docs/phase1-device-test.md); that path is not supported yet.
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-phase1"
+        versionCode = 2
+        versionName = "0.2.0-phase2"
     }
 
     buildTypes {
@@ -48,12 +48,16 @@ android {
     }
 
     packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/INDEX.LIST", "/META-INF/io.netty.versions.properties")
     }
 }
 
 dependencies {
     implementation(libs.sesame.sdk)
+    implementation(project(":protocol"))
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.cio)
+    runtimeOnly(libs.slf4j.nop)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

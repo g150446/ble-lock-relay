@@ -3,7 +3,7 @@
     <application>
         <!--
             Debug builds only. Protected by DUMP, which only the adb shell (and the system) holds,
-            so other apps cannot send to it. Two actions: status and lock. There is no unlock.
+            so other apps cannot send to it. Status, lock, and opening a pairing window. There is no unlock.
         -->
         <receiver
             android:name=".debug.DebugCommandReceiver"
@@ -12,6 +12,7 @@
             <intent-filter>
                 <action android:name="io.github.blelockrelay.relay.debug.STATUS" />
                 <action android:name="io.github.blelockrelay.relay.debug.LOCK" />
+                <action android:name="io.github.blelockrelay.relay.debug.PAIRING_URI" />
             </intent-filter>
         </receiver>
     </application>

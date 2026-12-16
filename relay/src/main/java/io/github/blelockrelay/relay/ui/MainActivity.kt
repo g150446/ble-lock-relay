@@ -52,6 +52,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.blelockrelay.protocol.ControllerRecord
+import io.github.blelockrelay.protocol.Crypto
+import io.github.blelockrelay.protocol.PairingInfo
 import io.github.blelockrelay.relay.RelayApp
 import io.github.blelockrelay.relay.RelayRuntime
 import io.github.blelockrelay.relay.core.CommandOutcome
@@ -64,6 +67,7 @@ import io.github.blelockrelay.relay.core.SesameKey
 import io.github.blelockrelay.relay.core.ShareQrParser
 import io.github.blelockrelay.relay.lock.CommandSource
 import io.github.blelockrelay.relay.lock.SesameLockClient
+import io.github.blelockrelay.relay.net.TransportState
 import io.github.blelockrelay.relay.service.RelayService
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -73,7 +77,8 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The camera preview shows a key QR: keep it out of screenshots and the recents thumbnail.
+        // The camera preview shows a key QR, and the pairing screen a one-time secret:
+        // keep both out of screenshots and the recents thumbnail.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         val runtime = (application as RelayApp).runtime
         setContent {
@@ -109,6 +114,7 @@ private sealed interface Dialog {
     data object ConfirmUnlock : Dialog
     data object ConfirmEnableUnlock : Dialog
     data object ConfirmDeleteKey : Dialog
+    data class ConfirmRevoke(val record: ControllerRecord) : Dialog
 }
 
 @Composable
@@ -121,6 +127,9 @@ private fun RelayScreen(runtime: RelayRuntime) {
     val running by runtime.relayRunning.collectAsStateWithLifecycle()
     val unlockEnabled by runtime.settings.unlockEnabled.collectAsStateWithLifecycle()
     val entries by runtime.events.entries.collectAsStateWithLifecycle()
+    val transportState by runtime.transport.state.collectAsStateWithLifecycle()
+    val controllers by runtime.controllers.list.collectAsStateWithLifecycle()
+    var pairing by remember { mutableStateOf<PairingInfo?>(null) }
 
     var resumeTick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
@@ -166,6 +175,18 @@ private fun RelayScreen(runtime: RelayRuntime) {
         return
     }
 
+    pairing?.let { info ->
+        PairingScreen(
+            info = info,
+            remainingMillis = runtime.endpoint::pairingRemainingMillis,
+            onClose = {
+                runtime.cancelPairing()
+                pairing = null
+            },
+        )
+        return
+    }
+
     if (entering) {
         ManualKeyEntryScreen(
             onParsed = { key ->
@@ -185,7 +206,7 @@ private fun RelayScreen(runtime: RelayRuntime) {
         item {
             Spacer(Modifier.padding(top = 8.dp))
             Text("BLE Lock Relay", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("フェーズ1 検証版（非公式・無保証）。物理キーを手元に置いて使ってください。", style = MaterialTheme.typography.bodySmall)
+            Text("フェーズ2 検証版（非公式・無保証）。物理キーを手元に置いて使ってください。", style = MaterialTheme.typography.bodySmall)
         }
 
         item {
@@ -246,6 +267,43 @@ private fun RelayScreen(runtime: RelayRuntime) {
         }
 
         item {
+            Section("遠隔操作（Tailscale）") {
+                Text(
+                    when (val t = transportState) {
+                        TransportState.Stopped -> "停止中（中継を開始すると待ち受けます）"
+                        TransportState.NoTailnet -> "Tailscaleに接続していないため、待ち受けていません"
+                        is TransportState.Listening -> "待ち受け中: ${t.host}:${t.port}"
+                        is TransportState.Failed -> "待ち受けを開始できません（${t.reason}）"
+                    },
+                )
+                Text("この中継機のID: ${runtime.relayShortId}", style = MaterialTheme.typography.bodySmall)
+                Button(
+                    enabled = transportState is TransportState.Listening,
+                    onClick = {
+                        pairing = runtime.startPairing()
+                        if (pairing == null) dialog = Dialog.Message("ペアリングを開始できません。Tailscaleでの待ち受けを確認してください。")
+                    },
+                ) { Text("操作用スマホを登録（ペアリング）") }
+                if (controllers.isEmpty()) {
+                    Text("登録済みの操作用スマホはありません。")
+                } else {
+                    controllers.forEach { c ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.name + if (c.revoked) "（失効済み）" else "")
+                                Text(
+                                    "ID ${Crypto.shortId(c.id)}  登録 ${formatTime(c.pairedAtEpochMillis)}  解錠用の鍵: ${if (c.unlockKey != null) "あり" else "なし"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            if (!c.revoked) TextButton(onClick = { dialog = Dialog.ConfirmRevoke(c) }) { Text("失効") }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
             Section("状態") {
                 Text("接続: ${Texts.connection(snapshot.connection)}")
                 Text("施錠状態: ${Texts.lock(snapshot.lockState)}", fontWeight = FontWeight.Bold)
@@ -271,7 +329,7 @@ private fun RelayScreen(runtime: RelayRuntime) {
                         },
                     )
                 }
-                Text("初期状態は無効です。無効の間は、この画面からもadbからも解錠しません。", style = MaterialTheme.typography.bodySmall)
+                Text("初期状態は無効です。無効の間は、この画面からも遠隔操作からも解錠しません。", style = MaterialTheme.typography.bodySmall)
                 Button(
                     enabled = ready && !busy && unlockEnabled,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -329,12 +387,24 @@ private fun RelayScreen(runtime: RelayRuntime) {
         Dialog.ConfirmEnableUnlock -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("解錠を有効にしますか？") },
-            text = { Text("有効にすると、このアプリが解錠命令を受け付けます。テストが終わったら無効に戻してください。") },
+            text = { Text("有効にすると、この画面と、登録済みの操作用スマホ（解錠用の鍵があるもの）からの解錠を受け付けます。") },
             confirmButton = {
                 TextButton(onClick = {
                     dialog = null
                     runtime.setUnlockEnabled(true)
                 }) { Text("有効にする") }
+            },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("やめる") } },
+        )
+        is Dialog.ConfirmRevoke -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("「${d.record.name}」を失効させますか？") },
+            text = { Text("このスマホからの操作をすべて受け付けなくなります。元には戻せません（使うには登録し直します）。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    dialog = null
+                    runtime.revokeController(d.record)
+                }) { Text("失効させる") }
             },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("やめる") } },
         )

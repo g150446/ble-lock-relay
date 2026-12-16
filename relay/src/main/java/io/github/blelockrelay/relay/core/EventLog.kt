@@ -25,6 +25,15 @@ enum class EventKind {
     UNLOCK_SETTING,
     PERMISSION_MISSING,
     SERVICE_ERROR,
+    SERVER_LISTENING,
+    SERVER_STOPPED,
+    SERVER_FAILED,
+    PAIRING_STARTED,
+    PAIRED,
+    PAIRING_REJECTED,
+    CONTROLLER_REVOKED,
+    REMOTE_COMMAND,
+    REQUEST_REJECTED,
 }
 
 data class EventEntry(val timeMillis: Long, val kind: EventKind, val detail: String) {

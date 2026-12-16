@@ -1,0 +1,27 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+captures/
+*.apk
+*.aab
+
+# Local machine
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Signing material and secrets: never commit
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+signing.properties
+.env
+*.env
+
+# QR images or dumps that may contain a SESAME key
+*.qr.png
+qr-dumps/

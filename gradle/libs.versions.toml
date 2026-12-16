@@ -1,0 +1,35 @@
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+# CANDY HOUSE SesameSDK. Pinned to tag v3.0.266-968 (commit 6e45edb). See CLAUDE.md before changing.
+sesameSdk = "v3.0.266-968"
+coreKtx = "1.19.1"
+activityCompose = "1.13.0"
+composeBom = "2026.12.00"
+lifecycle = "2.11.1"
+camerax = "1.7.0"
+zxing = "3.5.4"
+coroutines = "1.11.0"
+junit = "4.13.2"
+
+[libraries]
+sesame-sdk = { module = "com.github.CANDY-HOUSE:SesameSDK_Android_with_DemoApp", version.ref = "sesameSdk" }
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
+androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

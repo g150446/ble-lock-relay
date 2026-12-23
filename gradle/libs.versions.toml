@@ -3,7 +3,7 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 # CANDY HOUSE SesameSDK. Pinned to tag v3.0.266-968 (commit 6e45edb). See CLAUDE.md before changing.
 sesameSdk = "v3.0.266-968"
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 activityCompose = "1.13.0"
 composeBom = "2026.12.00"
 lifecycle = "2.11.1"
